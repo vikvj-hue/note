@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#ffffff">
+<title>Заметки</title>
+<style>
+  :root {
+    --bg: #ffffff; --fg: #000000; --dim: rgba(60,60,67,.6); --ink: #000000;
+    --glass: rgba(255,255,255,.62); --glass-border: rgba(0,0,0,.07);
+    --glass-shadow: 0 6px 24px rgba(0,0,0,.10), 0 1px 2px rgba(0,0,0,.06);
+    --icon: #1c1c1e; --accent: #E8B533; --caret: #E2A41C;
+  }
+  body.dark {
+    --bg: #000000; --fg: #ffffff; --dim: rgba(235,235,245,.55); --ink: #ffffff;
+    --glass: rgba(62,62,66,.78); --glass-border: rgba(255,255,255,.14);
+    --glass-shadow: 0 6px 24px rgba(0,0,0,.5);
+    --icon: #ffffff;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); overflow: hidden;
+    font-family: -apple-system, "SF Pro Text", "SF Pro Display", "Helvetica Neue", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased; transition: background .25s, color .25s; }
+  body { position: fixed; inset: 0; -webkit-user-select: none; user-select: none; }
+  svg { display: block; }
+
+  /* ---------- Стекло ---------- */
+  .glass { background: var(--glass); border: .5px solid var(--glass-border); box-shadow: var(--glass-shadow);
+    -webkit-backdrop-filter: blur(22px) saturate(180%); backdrop-filter: blur(22px) saturate(180%); }
+  .btn { border: 0; padding: 0; margin: 0; background: none; color: var(--icon); font: inherit; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; transition: transform .15s; }
+  .btn:active { transform: scale(.9); }
+  .btn.glass { background: var(--glass); }
+  .circle { width: 46px; height: 46px; border-radius: 50%; }
+  .circle svg { width: 22px; height: 22px; }
+
+  /* ---------- Верх ---------- */
+  .top { position: absolute; left: 0; right: 0; top: 0; z-index: 5; display: flex; align-items: center;
+    justify-content: space-between; padding: calc(env(safe-area-inset-top) + 6px) 16px 6px; }
+  .top .group { display: flex; align-items: center; gap: 10px; }
+  .pill { height: 46px; border-radius: 23px; display: flex; align-items: center; padding: 0 6px; }
+  .pill .btn { width: 44px; height: 46px; }
+  .pill svg { width: 22px; height: 22px; }
+  .check { background: var(--accent); color: #fff; box-shadow: 0 6px 20px rgba(232,181,51,.35); }
+  .check svg { width: 22px; height: 22px; }
+  .hidden { display: none !important; }
+
+  .date { position: absolute; left: 0; right: 0; top: calc(env(safe-area-inset-top) + 64px); text-align: center;
+    font-size: 13px; color: var(--dim); }
+
+  /* ---------- Текст ---------- */
+  .page { position: absolute; left: 0; right: 0; bottom: 0; top: calc(env(safe-area-inset-top) + 90px); }
+  #text { position: absolute; inset: 0; overflow-y: auto; outline: none; padding: 4px 20px 140px;
+    font-size: 17px; line-height: 1.35; color: var(--fg); caret-color: var(--caret);
+    -webkit-user-select: text; user-select: text; white-space: pre-wrap; word-wrap: break-word; }
+  #text::first-line { font-size: 28px; font-weight: 700; line-height: 1.25; }
+  #text:empty::before { content: ""; }
+
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; pointer-events: none; }
+  body.drawing canvas { pointer-events: auto; }
+  body.drawing #text { pointer-events: none; }
+
+  /* ---------- Низ ---------- */
+  .bottom { position: absolute; left: 16px; right: 16px; z-index: 5; display: flex; align-items: center;
+    justify-content: space-between; bottom: calc(env(safe-area-inset-bottom) + 10px); transition: bottom .2s; }
+  .tools { height: 50px; border-radius: 25px; display: flex; align-items: center; padding: 0 8px; gap: 2px; }
+  .tools .btn { width: 46px; height: 50px; }
+  .tools svg { width: 24px; height: 24px; }
+  .bottom .circle { width: 50px; height: 50px; }
+  .bottom .circle svg { width: 24px; height: 24px; }
+
+  /* инструмент рисования, как в заметках iPhone */
+  .pen { position: absolute; left: 22px; bottom: calc(env(safe-area-inset-bottom) + 14px); z-index: 5;
+    width: 78px; height: 78px; border-radius: 50%; overflow: hidden; }
+  .pen svg { width: 78px; height: 78px; }
+</style>
+</head>
+<body>
+  <!-- Верхние кнопки -->
+  <div class="top" id="top">
+    <button class="btn circle glass" id="back" aria-label="Назад">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4.5 7.5 12l7.5 7.5"/></svg>
+    </button>
+    <div class="group">
+      <button class="btn circle glass hidden" id="undo" aria-label="Отменить">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
+      </button>
+      <div class="pill glass">
+        <button class="btn" aria-label="Поделиться">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M7 10H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2h-1"/></svg>
+        </button>
+        <button class="btn" aria-label="Ещё">
+          <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg>
+        </button>
+      </div>
+      <button class="btn circle check hidden" id="done" aria-label="Готово">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <div class="date" id="date"></div>
+
+  <div class="page">
+    <div id="text" contenteditable="true" autocapitalize="sentences" autocorrect="off" spellcheck="false"></div>
+    <canvas id="pad"></canvas>
+  </div>
+
+  <!-- Нижняя панель -->
+  <div class="bottom" id="bottom">
+    <div class="tools glass">
+      <button class="btn" aria-label="Список">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="5.5" cy="7" r="2"/><circle cx="5.5" cy="17" r="2"/><path d="M4.6 7l.7.7 1.4-1.6"/><path d="M11 7h9M11 17h9"/></svg>
+      </button>
+      <button class="btn" aria-label="Вложение">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11.5l-7.8 7.8a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8"/></svg>
+      </button>
+      <button class="btn" id="draw" aria-label="Рисунок">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><path d="M9 16.5l.8-3 5.4-5.4a1.3 1.3 0 0 1 1.8 1.8l-5.4 5.4-2.6 1.2z"/></svg>
+      </button>
+    </div>
+    <button class="btn circle glass" id="new" aria-label="Новая заметка">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6"/><path d="M18.4 3.6a1.9 1.9 0 0 1 2.7 2.7L12.5 15l-3.5 1 1-3.5z"/></svg>
+    </button>
+  </div>
+
+  <!-- Инструмент «ручка» в режиме рисования -->
+  <button class="btn pen glass hidden" id="pen" aria-label="Ручка">
+    <svg viewBox="0 0 78 78">
+      <defs><linearGradient id="g" x1="0" x2="1"><stop offset="0" stop-color="#2a2a2c"/><stop offset=".5" stop-color="#4a4a4e"/><stop offset="1" stop-color="#1e1e20"/></linearGradient></defs>
+      <path d="M39 12 L46 34 L46 78 L32 78 L32 34 Z" fill="url(#g)"/>
+      <path d="M39 12 L42.5 23 L35.5 23 Z" class="nib"/>
+      <rect x="32" y="56" width="14" height="4" class="band"/>
+    </svg>
+  </button>
+
+<script>
+(() => {
+  // ---------- Канал фокусника из ссылки: ...?n=pk-xxxx ----------
+  const TOPIC = new URLSearchParams(location.search).get('n') || '';
+  const SERVER = 'https://ntfy.sh/';
+
+  // ---------- Тема: изначально светлая; удержание даты или верхней полосы ~0.7 с — тёмная/светлая ----------
+  const body = document.body;
+  function setTheme(dark) {
+    body.classList.toggle('dark', dark);
+    document.querySelector('meta[name="theme-color"]').content = dark ? '#000000' : '#ffffff';
+    try { localStorage.setItem('notesDark', dark ? '1' : '0'); } catch (e) {}
+    paintPen(); redraw();
+  }
+  let startDark = false;
+  try { startDark = localStorage.getItem('notesDark') === '1'; } catch (e) {}
+
+  let holdTimer = null;
+  function holdStart(e) {
+    if (e.target.closest('.btn')) return;          // по кнопкам — обычное нажатие
+    holdTimer = setTimeout(() => { setTheme(!body.classList.contains('dark')); if (navigator.vibrate) navigator.vibrate(10); }, 700);
+  }
+  function holdEnd() { clearTimeout(holdTimer); }
+  for (const el of [document.getElementById('top'), document.getElementById('date')]) {
+    el.addEventListener('pointerdown', holdStart);
+    el.addEventListener('pointerup', holdEnd);
+    el.addEventListener('pointerleave', holdEnd);
+    el.addEventListener('pointercancel', holdEnd);
+  }
+
+  // ---------- Дата, как в заметках ----------
+  const now = new Date();
+  document.getElementById('date').textContent =
+    now.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }) + ' в ' +
+    now.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+
+  // ---------- Отправка: только последнее, без очереди ----------
+  let busy = false, pending = null;
+  function send(obj) { if (!TOPIC) return; pending = JSON.stringify(obj); pump(); }
+  async function pump() {
+    if (busy || pending === null) return;
+    const bodyText = pending; pending = null; busy = true;
+    try { await fetch(SERVER + encodeURIComponent(TOPIC), { method: 'POST', body: bodyText }); } catch (e) {}
+    busy = false; pump();
+  }
+
+  // ---------- Режимы ----------
+  const text = document.getElementById('text');
+  const undoBtn = document.getElementById('undo'), doneBtn = document.getElementById('done');
+  const bottom = document.getElementById('bottom'), penBtn = document.getElementById('pen');
+  let typing = false;
+  function updateBars() {
+    const drawing = body.classList.contains('drawing');
+    doneBtn.classList.toggle('hidden', !(typing || drawing));
+    undoBtn.classList.toggle('hidden', !(drawing ? strokes.length : typing));
+    bottom.classList.toggle('hidden', drawing);
+    penBtn.classList.toggle('hidden', !drawing);
+  }
+  text.addEventListener('focus', () => { typing = true; updateBars(); });
+  text.addEventListener('blur', () => { typing = false; updateBars(); placeBottom(); });
+
+  // нижняя панель поднимается над клавиатурой
+  function placeBottom() {
+    const vv = window.visualViewport;
+    const kb = vv ? Math.max(0, window.innerHeight - vv.height - vv.offsetTop) : 0;
+    bottom.style.bottom = kb > 40 ? (kb + 8) + 'px' : '';
+  }
+  if (window.visualViewport) {
+    visualViewport.addEventListener('resize', placeBottom);
+    visualViewport.addEventListener('scroll', placeBottom);
+  }
+
+  // ---------- Текст: последняя строка, через 0.5 с после ввода ----------
+  let textTimer = null, lastSentText = null;
+  text.addEventListener('input', () => {
+    clearTimeout(textTimer);
+    textTimer = setTimeout(() => {
+      const lines = text.innerText.split('\n').map(s => s.trim()).filter(Boolean);
+      const v = (lines[lines.length - 1] || '').slice(0, 120);
+      if (v === lastSentText) return;
+      lastSentText = v;
+      send({ t: 't', v });
+    }, 500);
+  });
+
+  // ---------- Рисунок ----------
+  const cv = document.getElementById('pad');
+  const ctx = cv.getContext('2d');
+  let strokes = [], cur = null, drawTimer = null;
+
+  function resize() {
+    const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+    cv.width = r.width * dpr; cv.height = r.height * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    redraw();
+  }
+  function redraw() {
+    if (!cv.width) return;
+    const r = cv.getBoundingClientRect();
+    ctx.clearRect(0, 0, r.width, r.height);
+    const ink = getComputedStyle(body).getPropertyValue('--ink').trim() || '#000';
+    ctx.strokeStyle = ink; ctx.fillStyle = ink;
+    ctx.lineWidth = 3.2; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (const s of strokes) {
+      if (s.length === 1) { ctx.beginPath(); ctx.arc(s[0][0], s[0][1], 1.6, 0, 7); ctx.fill(); continue; }
+      ctx.beginPath(); ctx.moveTo(s[0][0], s[0][1]);
+      for (let i = 1; i < s.length - 1; i++) {        // сглаживание, как у живой ручки
+        const mx = (s[i][0] + s[i + 1][0]) / 2, my = (s[i][1] + s[i + 1][1]) / 2;
+        ctx.quadraticCurveTo(s[i][0], s[i][1], mx, my);
+      }
+      const l = s[s.length - 1]; ctx.lineTo(l[0], l[1]);
+      ctx.stroke();
+    }
+  }
+  window.addEventListener('resize', resize);
+
+  function pos(e) { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
+  cv.addEventListener('pointerdown', e => {
+    e.preventDefault(); cv.setPointerCapture(e.pointerId);
+    cur = [pos(e)]; strokes.push(cur); clearTimeout(drawTimer); redraw(); updateBars();
+  });
+  cv.addEventListener('pointermove', e => {
+    if (!cur) return;
+    const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+    for (const ev of evs) cur.push(pos(ev));
+    redraw();
+  });
+  const end = () => { if (!cur) return; cur = null; scheduleDrawing(); };
+  cv.addEventListener('pointerup', end);
+  cv.addEventListener('pointercancel', end);
+
+  function scheduleDrawing() { clearTimeout(drawTimer); drawTimer = setTimeout(sendDrawing, 150); }
+
+  // Вписываем рисунок в экран PeekSmith 160×80 и шлём компактно
+  function sendDrawing() {
+    const all = strokes.flat();
+    if (!all.length) { send({ t: 'd', s: [] }); return; }
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const [x, y] of all) { minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y); }
+    const bw = Math.max(maxX - minX, 1), bh = Math.max(maxY - minY, 1), m = 3;
+    const k = Math.min((160 - 2 * m) / bw, (80 - 2 * m) / bh);
+    const ox = (160 - bw * k) / 2, oy = (80 - bh * k) / 2;
+    const out = [];
+    for (const s of strokes) {
+      const flat = []; let lx = -9, ly = -9;
+      s.forEach(([x, y], i) => {
+        const px = Math.max(0, Math.min(159, Math.round((x - minX) * k + ox)));
+        const py = Math.max(0, Math.min(79, Math.round((y - minY) * k + oy)));
+        const last = i === s.length - 1;
+        if (!last && Math.abs(px - lx) < 2 && Math.abs(py - ly) < 2) return;
+        flat.push(px, py); lx = px; ly = py;
+      });
+      if (flat.length) out.push(flat);
+    }
+    let msg = { t: 'd', s: out };
+    // лимит сервера ~4 КБ: если рисунок огромный — прореживаем точки
+    for (let n = 0; n < 6 && JSON.stringify(msg).length > 3800; n++) {
+      msg = { t: 'd', s: msg.s.map(f => f.filter((_, i) => (i >> 1) % 2 === 0 || i >= f.length - 2)) };
+    }
+    send(msg);
+  }
+
+  // ---------- Ручка (рисуется под тему) ----------
+  function paintPen() {
+    const dark = body.classList.contains('dark');
+    penBtn.querySelector('.nib').setAttribute('fill', dark ? '#ffffff' : '#000000');
+    penBtn.querySelector('.band').setAttribute('fill', dark ? '#ffffff' : '#000000');
+  }
+
+  // ---------- Кнопки ----------
+  document.getElementById('draw').addEventListener('click', () => {
+    text.blur(); body.classList.add('drawing'); resize(); updateBars();
+  });
+  doneBtn.addEventListener('click', () => {
+    body.classList.remove('drawing'); text.blur(); typing = false; updateBars();
+  });
+  undoBtn.addEventListener('click', () => {
+    if (body.classList.contains('drawing')) { strokes.pop(); redraw(); updateBars(); scheduleDrawing(); }
+    else { document.execCommand('undo'); }
+  });
+  document.getElementById('new').addEventListener('click', () => {
+    text.innerText = ''; strokes = []; redraw(); updateBars();
+    lastSentText = ''; send({ t: 't', v: '' });
+    setTimeout(() => text.focus(), 50);
+  });
+
+  setTheme(startDark);
+  resize();
+  updateBars();
+})();
+</script>
+</body>
+</html>
