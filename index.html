@@ -8,6 +8,9 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#ffffff">
 <title>Заметки</title>
+<meta name="apple-mobile-web-app-title" content="Заметки">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" type="image/png" href="icon.png">
 <style>
   :root {
     --bg: #ffffff; --fg: #000000; --dim: rgba(60,60,67,.6); --ink: #000000;
@@ -15,7 +18,7 @@
     --glass-shadow: 0 6px 24px rgba(0,0,0,.10), 0 1px 2px rgba(0,0,0,.06);
     --icon: #1c1c1e; --accent: #E8B533; --caret: #E2A41C;
   }
-  body.dark {
+  html.dark, body.dark {
     --bg: #000000; --fg: #ffffff; --dim: rgba(235,235,245,.55); --ink: #ffffff;
     --glass: rgba(62,62,66,.78); --glass-border: rgba(255,255,255,.14);
     --glass-shadow: 0 6px 24px rgba(0,0,0,.5);
@@ -128,6 +131,12 @@
     </button>
   </div>
 
+  <!-- Вернуться к тексту (в режиме рисования) -->
+  <button class="btn circle glass hidden" id="kbd" aria-label="Текст"
+          style="position:absolute; right:22px; bottom:calc(env(safe-area-inset-bottom) + 28px); z-index:5; width:50px; height:50px;">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="width:26px;height:26px"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6 9.5h.01M9 9.5h.01M12 9.5h.01M15 9.5h.01M18 9.5h.01M6 12.5h.01M18 12.5h.01M8.5 15h7"/></svg>
+  </button>
+
   <!-- Инструмент «ручка» в режиме рисования -->
   <button class="btn pen glass hidden" id="pen" aria-label="Ручка">
     <svg viewBox="0 0 78 78">
@@ -148,7 +157,15 @@
   const body = document.body;
   function setTheme(dark) {
     body.classList.toggle('dark', dark);
-    document.querySelector('meta[name="theme-color"]').content = dark ? '#000000' : '#ffffff';
+    document.documentElement.classList.toggle('dark', dark);   // фон всей страницы, включая полосу сверху
+    // Safari перекрашивает верхнюю полосу только при новом теге theme-color — пересоздаём его
+    const old = document.querySelector('meta[name="theme-color"]');
+    const meta = document.createElement('meta');
+    meta.name = 'theme-color'; meta.content = dark ? '#000000' : '#ffffff';
+    if (old) old.remove();
+    document.head.appendChild(meta);
+    const sb = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
+    if (sb) sb.content = dark ? 'black' : 'default';
     try { localStorage.setItem('notesDark', dark ? '1' : '0'); } catch (e) {}
     paintPen(); redraw();
   }
@@ -188,6 +205,7 @@
   const text = document.getElementById('text');
   const undoBtn = document.getElementById('undo'), doneBtn = document.getElementById('done');
   const bottom = document.getElementById('bottom'), penBtn = document.getElementById('pen');
+  const kbdBtn = document.getElementById('kbd');
   let typing = false;
   function updateBars() {
     const drawing = body.classList.contains('drawing');
@@ -195,6 +213,7 @@
     undoBtn.classList.toggle('hidden', !(drawing ? strokes.length : typing));
     bottom.classList.toggle('hidden', drawing);
     penBtn.classList.toggle('hidden', !drawing);
+    kbdBtn.classList.toggle('hidden', !drawing);
   }
   text.addEventListener('focus', () => { typing = true; updateBars(); });
   text.addEventListener('blur', () => { typing = false; updateBars(); placeBottom(); });
@@ -311,6 +330,14 @@
   document.getElementById('draw').addEventListener('click', () => {
     text.blur(); body.classList.add('drawing'); resize(); updateBars();
   });
+  // из рисования — обратно к тексту: клавиатура и курсор в конце заметки
+  function backToText() {
+    body.classList.remove('drawing'); updateBars();
+    text.focus();
+    const r = document.createRange(); r.selectNodeContents(text); r.collapse(false);
+    const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+  }
+  kbdBtn.addEventListener('click', backToText);
   doneBtn.addEventListener('click', () => {
     body.classList.remove('drawing'); text.blur(); typing = false; updateBars();
   });
